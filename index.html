@@ -1,236 +1,477 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>NutriLearn AR — Flashcard Buah & Sayur</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Fredoka+One&display=swap');
 
-<title>WebAR Flashcard</title>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    body {
+      margin: 0; overflow: hidden;
+      font-family: 'Nunito', Arial, sans-serif;
+      background: #000;
+    }
 
-<style>
-body{
-    margin:0;
-    overflow:hidden;
-    font-family:Arial, sans-serif;
-    background:#000;
-}
+    /* ── HUD top ── */
+    #hud-top {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 999;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 18px 10px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.65) 0%, transparent 100%);
+    }
+    #hud-top .logo {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.25rem; color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    #hud-top .logo span { color: #2ECC71; }
+    #score-pill {
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 20px; padding: 4px 14px;
+      font-size: 0.82rem; font-weight: 800; color: #fff;
+    }
 
-#info{
-    position:absolute;
-    top:20px;
-    left:50%;
-    transform:translateX(-50%);
-    background:white;
-    padding:10px 20px;
-    border-radius:10px;
-    z-index:999;
-    font-weight:bold;
-}
+    /* ── Scan hint ── */
+    #scan-hint {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center; z-index: 998; pointer-events: none;
+      transition: opacity 0.4s;
+    }
+    #scan-hint p {
+      color: rgba(255,255,255,0.75);
+      font-size: 0.85rem; font-weight: 700;
+      background: rgba(0,0,0,0.45);
+      padding: 8px 18px; border-radius: 20px;
+      margin-top: 12px;
+    }
+    .scan-ring {
+      width: 180px; height: 180px; margin: 0 auto;
+      border: 2.5px solid rgba(255,255,255,0.4);
+      border-radius: 50%;
+      animation: pulse-ring 2s ease-in-out infinite;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { transform: scale(1); opacity: 0.5; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
 
-#cardInfo{
-    position:absolute;
-    bottom:20px;
-    left:50%;
-    transform:translateX(-50%);
-    background:white;
-    padding:15px;
-    border-radius:15px;
-    width:300px;
-    display:none;
-    z-index:999;
-}
-</style>
+    /* ── Info card (slide up) ── */
+    #cardInfo {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 999;
+      padding: 0 12px 16px;
+      transform: translateY(110%);
+      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #cardInfo.visible { transform: translateY(0); }
+
+    .card-inner {
+      background: #fff;
+      border-radius: 22px 22px 18px 18px;
+      padding: 1.1rem 1.25rem 1.25rem;
+      max-width: 480px; margin: 0 auto;
+      box-shadow: 0 -6px 30px rgba(0,0,0,0.25);
+    }
+    .card-handle {
+      width: 34px; height: 4px; background: #e0e0e0;
+      border-radius: 2px; margin: 0 auto 0.9rem;
+    }
+
+    /* Card header */
+    .card-header {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 1rem;
+    }
+    .food-emoji-big { font-size: 3.2rem; line-height: 1; }
+    .food-meta h2 {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.6rem; color: #1a1a2e; line-height: 1;
+      margin-bottom: 3px;
+    }
+    .food-meta .pronunc {
+      font-size: 0.78rem; color: #888; font-style: italic; margin-bottom: 4px;
+    }
+    .category-badge {
+      display: inline-block; font-size: 0.65rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 20px;
+      letter-spacing: 0.5px; text-transform: uppercase;
+    }
+
+    /* Nutrient grid */
+    .nutrient-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 7px; margin-bottom: 0.85rem;
+    }
+    .nutrient-item {
+      background: #f5f6fa; border-radius: 11px;
+      padding: 0.55rem 0.4rem; text-align: center;
+    }
+    .n-icon { font-size: 1.1rem; }
+    .n-label {
+      font-size: 0.58rem; color: #888; font-weight: 800;
+      letter-spacing: 0.4px; text-transform: uppercase; margin: 2px 0 1px;
+    }
+    .n-val { font-size: 0.88rem; font-weight: 900; color: #1a1a2e; }
+
+    /* Fun fact */
+    .fun-fact {
+      background: #f0faf5;
+      border-left: 4px solid #2ECC71;
+      border-radius: 0 11px 11px 0;
+      padding: 0.6rem 0.8rem;
+      font-size: 0.78rem; color: #1e5c3a;
+      line-height: 1.5; margin-bottom: 0.85rem;
+    }
+
+    /* Actions */
+    .card-actions { display: flex; gap: 8px; }
+    .btn-quiz, .btn-close {
+      flex: 1; padding: 0.65rem;
+      border-radius: 11px; border: none;
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.88rem; font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-quiz { background: #2ECC71; color: #fff; }
+    .btn-close { background: #f0f0f0; color: #444; }
+
+    /* ── Quiz overlay ── */
+    #quizOverlay {
+      position: absolute; inset: 0; z-index: 1000;
+      background: rgba(0,0,0,0.88);
+      display: flex; align-items: center; justify-content: center;
+      padding: 1.5rem;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    #quizOverlay.show { opacity: 1; pointer-events: auto; }
+
+    .quiz-box {
+      background: #fff; border-radius: 22px;
+      padding: 1.75rem 1.5rem; width: 100%; max-width: 400px;
+      text-align: center;
+      transform: scale(0.88);
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #quizOverlay.show .quiz-box { transform: scale(1); }
+
+    .quiz-food-emoji { font-size: 3.5rem; margin-bottom: 0.5rem; }
+    .quiz-q {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.2rem; color: #1a1a2e;
+      line-height: 1.4; margin-bottom: 1rem;
+    }
+    .quiz-choices {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 9px; margin-bottom: 1rem;
+    }
+    .choice-btn {
+      background: #f5f5f5; border: 2px solid transparent;
+      border-radius: 12px; padding: 0.7rem 0.4rem;
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.9rem; font-weight: 800;
+      cursor: pointer; color: #1a1a2e;
+      transition: all 0.18s;
+    }
+    .choice-btn.correct { background: #d4f5e2; border-color: #2ECC71; color: #1a5c38; }
+    .choice-btn.wrong   { background: #fde8e8; border-color: #E74C3C; color: #7b1a1a; }
+    .quiz-feedback { font-size: 0.85rem; font-weight: 800; min-height: 1.2rem; }
+    .quiz-close {
+      margin-top: 0.85rem; background: none; border: none;
+      font-size: 0.82rem; color: #aaa; cursor: pointer;
+      font-family: 'Nunito', sans-serif; font-weight: 700;
+    }
+  </style>
 </head>
-
 <body>
 
-<div id="info">
-    Arahkan kamera ke marker
+<!-- HUD Top -->
+<div id="hud-top">
+  <div class="logo">Nutri<span>Learn</span> AR</div>
+  <div id="score-pill">⭐ <span id="scoreNum">0</span> pts</div>
 </div>
 
+<!-- Scan hint -->
+<div id="scan-hint">
+  <div class="scan-ring"></div>
+  <p>Arahkan kamera ke marker flashcard</p>
+</div>
+
+<!-- Info card -->
 <div id="cardInfo">
-    <h2 id="foodName"></h2>
-    <p id="foodDesc"></p>
+  <div class="card-inner">
+    <div class="card-handle"></div>
+    <div class="card-header">
+      <div class="food-emoji-big" id="fcEmoji">🍎</div>
+      <div class="food-meta">
+        <h2 id="fcName">APPLE</h2>
+        <div class="pronunc" id="fcPronunc">/ˈæp.əl/</div>
+        <span class="category-badge" id="fcBadge">🍇 Buah</span>
+      </div>
+    </div>
+    <div class="nutrient-grid" id="nutrientGrid"></div>
+    <div class="fun-fact" id="funFact"></div>
+    <div class="card-actions">
+      <button class="btn-quiz" onclick="openQuiz()">🧠 Kuis Cepat</button>
+      <button class="btn-close" onclick="closeCard()">✕ Tutup</button>
+    </div>
+  </div>
 </div>
 
+<!-- Quiz overlay -->
+<div id="quizOverlay">
+  <div class="quiz-box">
+    <div class="quiz-food-emoji" id="qEmoji">🍎</div>
+    <div class="quiz-q" id="qQuestion">Pertanyaan...</div>
+    <div class="quiz-choices" id="qChoices"></div>
+    <div class="quiz-feedback" id="qFeedback"></div>
+    <button class="quiz-close" onclick="closeQuiz()">Tutup Kuis</button>
+  </div>
+</div>
+
+<!-- A-Frame AR Scene -->
 <a-scene
-mindar-image="imageTargetSrc: ./targets/targets.mind;"
-color-space="sRGB"
-renderer="colorManagement: true"
-vr-mode-ui="enabled: false"
-device-orientation-permission-ui="enabled: false"
-embedded
+  mindar-image="imageTargetSrc: ./targets/targets.mind; autoStart: true; uiLoading: no; uiScanning: no; uiError: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true; antialias: true;"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  embedded
 >
+  <a-assets timeout="15000">
+    <img id="apple-img"    src="./assets/apel_image.png">
+    <img id="banana-img"   src="./assets/banana_image.png">
+    <img id="carrot-img"   src="./assets/carrot_image.png">
+    <img id="grape-img"    src="./assets/Grape_image.png">
+    <img id="broccoli-img" src="./assets/brocolli_image.png">
+  </a-assets>
 
-<a-assets timeout="10000">
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-<img id="apple-img" src="./assets/apel_image.png">
-<img id="banana-img" src="./assets/banana_image.png">
-<img id="carrot-img" src="./assets/carrot_image.png">
-<img id="grape-img" src="./assets/Grape_image.png">
-<img id="broccoli-img" src="./assets/brocolli_image.png">
+  <!-- 0: Apple -->
+  <a-entity mindar-image-target="targetIndex: 0" id="target0">
+    <a-image src="#apple-img" position="0 0.1 0" width="1.2" height="1.2"></a-image>
+    <a-text value="APPLE" color="#E74C3C" align="center" position="0 0.95 0" width="3.5" font="https://cdn.aframe.io/fonts/Exo2Bold.fnt"></a-text>
+    <a-text value="/ˈæp.əl/" color="#ffffff" align="center" position="0 0.72 0" width="2.5"></a-text>
+  </a-entity>
 
-</a-assets>
+  <!-- 1: Banana -->
+  <a-entity mindar-image-target="targetIndex: 1" id="target1">
+    <a-image src="#banana-img" position="0 0.1 0" width="1.2" height="1.2"></a-image>
+    <a-text value="BANANA" color="#F39C12" align="center" position="0 0.95 0" width="3.5" font="https://cdn.aframe.io/fonts/Exo2Bold.fnt"></a-text>
+    <a-text value="/bəˈnɑː.nə/" color="#ffffff" align="center" position="0 0.72 0" width="2.5"></a-text>
+  </a-entity>
 
-<a-camera position="0 0 0" look-controls="enabled:false"></a-camera>
+  <!-- 2: Carrot -->
+  <a-entity mindar-image-target="targetIndex: 2" id="target2">
+    <a-image src="#carrot-img" position="0 0.1 0" width="1.2" height="1.2"></a-image>
+    <a-text value="CARROT" color="#E67E22" align="center" position="0 0.95 0" width="3.5" font="https://cdn.aframe.io/fonts/Exo2Bold.fnt"></a-text>
+    <a-text value="/ˈkær.ət/" color="#ffffff" align="center" position="0 0.72 0" width="2.5"></a-text>
+  </a-entity>
 
-<!-- APPLE -->
-<a-entity mindar-image-target="targetIndex: 0" id="target0">
+  <!-- 3: Grape -->
+  <a-entity mindar-image-target="targetIndex: 3" id="target3">
+    <a-image src="#grape-img" position="0 0.1 0" width="1.2" height="1.2"></a-image>
+    <a-text value="GRAPE" color="#9B59B6" align="center" position="0 0.95 0" width="3.5" font="https://cdn.aframe.io/fonts/Exo2Bold.fnt"></a-text>
+    <a-text value="/ɡreɪp/" color="#ffffff" align="center" position="0 0.72 0" width="2.5"></a-text>
+  </a-entity>
 
-    <a-image
-    src="#apple-img"
-    position="0 0 0"
-    width="1"
-    height="1">
-    </a-image>
-
-    <a-text
-    value="APPLE"
-    color="red"
-    align="center"
-    position="0 0.8 0"
-    width="3">
-    </a-text>
-
-</a-entity>
-
-<!-- BANANA -->
-<a-entity mindar-image-target="targetIndex: 1" id="target1">
-
-    <a-image
-    src="#banana-img"
-    position="0 0 0"
-    width="1"
-    height="1">
-    </a-image>
-
-    <a-text
-    value="BANANA"
-    color="yellow"
-    align="center"
-    position="0 0.8 0"
-    width="3">
-    </a-text>
-
-</a-entity>
-
-<!-- CARROT -->
-<a-entity mindar-image-target="targetIndex: 2" id="target2">
-
-    <a-image
-    src="#carrot-img"
-    position="0 0 0"
-    width="1"
-    height="1">
-    </a-image>
-
-    <a-text
-    value="CARROT"
-    color="orange"
-    align="center"
-    position="0 0.8 0"
-    width="3">
-    </a-text>
-
-</a-entity>
-
-<!-- GRAPE -->
-<a-entity mindar-image-target="targetIndex: 3" id="target3">
-
-    <a-image
-    src="#grape-img"
-    position="0 0 0"
-    width="1"
-    height="1">
-    </a-image>
-
-    <a-text
-    value="GRAPE"
-    color="purple"
-    align="center"
-    position="0 0.8 0"
-    width="3">
-    </a-text>
-
-</a-entity>
-
-<!-- BROCCOLI -->
-<a-entity mindar-image-target="targetIndex: 4" id="target4">
-
-    <a-image
-    src="#broccoli-img"
-    position="0 0 0"
-    width="1"
-    height="1">
-    </a-image>
-
-    <a-text
-    value="BROCCOLI"
-    color="green"
-    align="center"
-    position="0 0.8 0"
-    width="3">
-    </a-text>
-
-</a-entity>
+  <!-- 4: Broccoli -->
+  <a-entity mindar-image-target="targetIndex: 4" id="target4">
+    <a-image src="#broccoli-img" position="0 0.1 0" width="1.2" height="1.2"></a-image>
+    <a-text value="BROCCOLI" color="#27AE60" align="center" position="0 0.95 0" width="3.5" font="https://cdn.aframe.io/fonts/Exo2Bold.fnt"></a-text>
+    <a-text value="/ˈbrɒk.ə.li/" color="#ffffff" align="center" position="0 0.72 0" width="2.5"></a-text>
+  </a-entity>
 
 </a-scene>
 
 <script>
-
-const info = document.getElementById("info");
-const cardInfo = document.getElementById("cardInfo");
-const foodName = document.getElementById("foodName");
-const foodDesc = document.getElementById("foodDesc");
-
+// ── Database makanan lengkap ───────────────────────────────────────
 const foods = [
-{
-    name:"Apple",
-    desc:"Apple contains vitamin C and fiber."
-},
-{
-    name:"Banana",
-    desc:"Banana is rich in potassium."
-},
-{
-    name:"Carrot",
-    desc:"Carrot is good for eye health."
-},
-{
-    name:"Grape",
-    desc:"Grape contains antioxidants."
-},
-{
-    name:"Broccoli",
-    desc:"Broccoli contains many vitamins."
-}
+  {
+    emoji: '🍎', name: 'APPLE', pronunc: '/ˈæp.əl/', indo: 'Apel',
+    category: '🍇 Buah', tagBg: '#fce8e8', tagColor: '#991b1b',
+    nutrients: [
+      { icon: '🔥', label: 'Kalori', val: '52 kcal' },
+      { icon: '🍬', label: 'Gula', val: '10.4g' },
+      { icon: '💧', label: 'Air', val: '86%' },
+      { icon: '🧴', label: 'Vit C', val: '5.7mg' },
+      { icon: '🦴', label: 'Serat', val: '2.4g' },
+      { icon: '💪', label: 'Protein', val: '0.3g' },
+    ],
+    fact: 'Apel mengandung quercetin yang membantu kerja otak dan sistem imun anak!',
+    quiz: { q: 'Buah merah ini bahasa Inggrisnya?', correct: 'Apple', choices: ['Apple','Orange','Mango','Grape'] }
+  },
+  {
+    emoji: '🍌', name: 'BANANA', pronunc: '/bəˈnɑː.nə/', indo: 'Pisang',
+    category: '🍇 Buah', tagBg: '#fef9c3', tagColor: '#854d0e',
+    nutrients: [
+      { icon: '🔥', label: 'Kalori', val: '89 kcal' },
+      { icon: '🍬', label: 'Gula', val: '12.2g' },
+      { icon: '💧', label: 'Air', val: '75%' },
+      { icon: '⚡', label: 'Kalium', val: '358mg' },
+      { icon: '🦴', label: 'Serat', val: '2.6g' },
+      { icon: '💪', label: 'Protein', val: '1.1g' },
+    ],
+    fact: 'Pisang kaya kalium yang menjaga tekanan darah dan membantu otot bekerja baik!',
+    quiz: { q: 'Buah kuning panjang ini namanya?', correct: 'Banana', choices: ['Mango','Banana','Pineapple','Lemon'] }
+  },
+  {
+    emoji: '🥕', name: 'CARROT', pronunc: '/ˈkær.ət/', indo: 'Wortel',
+    category: '🥬 Sayuran', tagBg: '#ffedd5', tagColor: '#9a3412',
+    nutrients: [
+      { icon: '🔥', label: 'Kalori', val: '41 kcal' },
+      { icon: '🍬', label: 'Gula', val: '4.7g' },
+      { icon: '💧', label: 'Air', val: '88%' },
+      { icon: '👁️', label: 'Vit A', val: '835μg' },
+      { icon: '🦴', label: 'Serat', val: '2.8g' },
+      { icon: '💪', label: 'Protein', val: '0.9g' },
+    ],
+    fact: 'Wortel kaya beta-karoten yang diubah menjadi Vitamin A — bagus untuk kesehatan mata!',
+    quiz: { q: 'Sayuran oranye panjang yang disukai kelinci?', correct: 'Carrot', choices: ['Carrot','Potato','Radish','Turnip'] }
+  },
+  {
+    emoji: '🍇', name: 'GRAPE', pronunc: '/ɡreɪp/', indo: 'Anggur',
+    category: '🍇 Buah', tagBg: '#f3e8ff', tagColor: '#6b21a8',
+    nutrients: [
+      { icon: '🔥', label: 'Kalori', val: '69 kcal' },
+      { icon: '🍬', label: 'Gula', val: '15.5g' },
+      { icon: '💧', label: 'Air', val: '81%' },
+      { icon: '🛡️', label: 'Antioxid', val: 'Tinggi' },
+      { icon: '🦴', label: 'Serat', val: '0.9g' },
+      { icon: '💪', label: 'Protein', val: '0.7g' },
+    ],
+    fact: 'Anggur kaya resveratrol dan antioksidan yang melindungi sel-sel tubuh dari kerusakan!',
+    quiz: { q: 'Buah ungu kecil berbentuk bulat bergerombol ini?', correct: 'Grape', choices: ['Cherry','Grape','Blueberry','Plum'] }
+  },
+  {
+    emoji: '🥦', name: 'BROCCOLI', pronunc: '/ˈbrɒk.ə.li/', indo: 'Brokoli',
+    category: '🥬 Sayuran', tagBg: '#dcfce7', tagColor: '#166534',
+    nutrients: [
+      { icon: '🔥', label: 'Kalori', val: '34 kcal' },
+      { icon: '🍬', label: 'Gula', val: '1.7g' },
+      { icon: '💧', label: 'Air', val: '89%' },
+      { icon: '🧴', label: 'Vit C', val: '89.2mg' },
+      { icon: '🦴', label: 'Serat', val: '2.6g' },
+      { icon: '💪', label: 'Protein', val: '2.8g' },
+    ],
+    fact: 'Brokoli mengandung sulforaphane, senyawa ajaib yang membantu tubuh melawan penyakit!',
+    quiz: { q: 'Sayuran hijau yang mirip pohon mini ini namanya?', correct: 'Broccoli', choices: ['Spinach','Cabbage','Broccoli','Kale'] }
+  },
 ];
 
-for(let i=0;i<foods.length;i++){
+// ── State ─────────────────────────────────────────────────────────
+let score = 0;
+let currentIdx = -1;
 
-    const target = document.getElementById(`target${i}`);
+// ── Setup event listeners ─────────────────────────────────────────
+function setup() {
+  for (let i = 0; i < foods.length; i++) {
+    const target = document.getElementById('target' + i);
+    if (!target) continue;
 
-    target.addEventListener("targetFound", ()=>{
-
-        info.innerHTML = "Marker terdeteksi";
-
-        foodName.innerHTML = foods[i].name;
-        foodDesc.innerHTML = foods[i].desc;
-
-        cardInfo.style.display = "block";
+    target.addEventListener('targetFound', () => {
+      currentIdx = i;
+      document.getElementById('scan-hint').style.opacity = '0';
+      showCard(i);
     });
 
-    target.addEventListener("targetLost", ()=>{
-
-        info.innerHTML = "Arahkan kamera ke marker";
-
-        cardInfo.style.display = "none";
+    target.addEventListener('targetLost', () => {
+      document.getElementById('scan-hint').style.opacity = '1';
+      // Beri delay supaya user masih bisa baca sebelum card hilang
+      setTimeout(() => {
+        if (currentIdx === i) closeCard();
+      }, 3500);
     });
+  }
 }
 
-</script>
+// ── Show card ─────────────────────────────────────────────────────
+function showCard(idx) {
+  const f = foods[idx];
 
+  document.getElementById('fcEmoji').textContent    = f.emoji;
+  document.getElementById('fcName').textContent     = f.name;
+  document.getElementById('fcPronunc').textContent  = f.pronunc;
+
+  const badge = document.getElementById('fcBadge');
+  badge.textContent        = f.category;
+  badge.style.background   = f.tagBg;
+  badge.style.color        = f.tagColor;
+
+  document.getElementById('nutrientGrid').innerHTML = f.nutrients.map(n => `
+    <div class="nutrient-item">
+      <div class="n-icon">${n.icon}</div>
+      <div class="n-label">${n.label}</div>
+      <div class="n-val">${n.val}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('funFact').innerHTML =
+    '<strong>Tahukah kamu?</strong> ' + f.fact;
+
+  document.getElementById('cardInfo').classList.add('visible');
+  addScore(10);
+}
+
+function closeCard() {
+  document.getElementById('cardInfo').classList.remove('visible');
+}
+
+// ── Quiz ──────────────────────────────────────────────────────────
+function openQuiz() {
+  if (currentIdx < 0) return;
+  const f  = foods[currentIdx];
+  const q  = f.quiz;
+
+  document.getElementById('qEmoji').textContent    = f.emoji;
+  document.getElementById('qQuestion').textContent = q.q;
+  document.getElementById('qFeedback').textContent = '';
+
+  const choices = [...q.choices].sort(() => Math.random() - 0.5);
+  document.getElementById('qChoices').innerHTML = choices.map(c => `
+    <button class="choice-btn" onclick="checkAnswer(this, '${c}', '${q.correct}')">${c}</button>
+  `).join('');
+
+  document.getElementById('quizOverlay').classList.add('show');
+}
+
+function checkAnswer(btn, chosen, correct) {
+  document.querySelectorAll('.choice-btn').forEach(b => b.disabled = true);
+  const fb = document.getElementById('qFeedback');
+  if (chosen === correct) {
+    btn.classList.add('correct');
+    fb.textContent = '🎉 Benar sekali! +20 pts';
+    fb.style.color = '#27ae60';
+    addScore(20);
+  } else {
+    btn.classList.add('wrong');
+    document.querySelectorAll('.choice-btn').forEach(b => {
+      if (b.textContent === correct) b.classList.add('correct');
+    });
+    fb.textContent = '❌ Yang benar: ' + correct;
+    fb.style.color = '#e74c3c';
+  }
+}
+
+function closeQuiz() {
+  document.getElementById('quizOverlay').classList.remove('show');
+}
+
+// ── Score ─────────────────────────────────────────────────────────
+function addScore(pts) {
+  score += pts;
+  document.getElementById('scoreNum').textContent = score;
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+document.querySelector('a-scene').addEventListener('loaded', setup);
+</script>
 </body>
 </html>
